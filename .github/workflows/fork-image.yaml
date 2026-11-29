@@ -1,0 +1,117 @@
+# fork-image: builds this fork's server image and pushes it to
+# ghcr.io/hiboute/coder.
+#
+# Upstream's build.yaml cannot run here: it signs with Coder's Cloud KMS
+# identities (release-signer, EV code signing) that exist only on coder/coder,
+# and it publishes ghcr.io/coder/coder-preview. This workflow is the fork's
+# equivalent without signing, and it is the only thing that produces the image
+# the VPS runs (vps/coder/compose.yaml pins its digest).
+#
+# The image is the enterprise build (fat binary, `-tags embed`), so the Premium
+# code is compiled in; the built-in license in
+# enterprise/coderd/license/fork.go entitles those features at startup.
+name: fork-image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Read by scripts/image_tag.sh, which turns it into <base>:v<version>-amd64.
+  CODER_IMAGE_BASE: ghcr.io/hiboute/coder
+
+jobs:
+  image:
+    name: Build and push
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: GHCR login
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only the toolchain the image build needs: Go, Node and pnpm (the site
+      # is compiled into the binary). The full mise set would add minutes.
+      - name: Set up mise tools
+        uses: ./.github/actions/setup-mise
+        with:
+          install-args: go node pnpm
+
+      - name: Install pnpm dependencies
+        uses: ./.github/actions/pnpm-install
+
+      - name: Compute version
+        run: |
+          set -euo pipefail
+          # A fork has no tags, so scripts/version.sh would print 2.0.0. Force a
+          # version that sorts after the release the VPS ran before.
+          short="$(git rev-parse --short=7 HEAD)"
+          echo "CODER_FORCE_VERSION=2.39.0-fork.${short}" >> "$GITHUB_ENV"
+
+      - name: Mark generated files fresh
+        run: make gen/mark-fresh
+
+      - name: Build the fat linux/amd64 binary
+        run: |
+          set -euo pipefail
+          version="$(./scripts/version.sh)"
+          echo "version=$version" >> "$GITHUB_ENV"
+          make -j"$(nproc)" "build/coder_${version}_linux_amd64"
+
+      - name: Build and push the image
+        env:
+          # The .deb/.rpm/.apk/.tar.gz archives are not needed for the image.
+          DOCKER_IMAGE_NO_PREREQUISITES: "true"
+        run: |
+          set -euo pipefail
+          version="${version:?}"
+          make "build/coder_${version}_linux_amd64.tag"
+          image_tag="$(cat "build/coder_${version}_linux_amd64.tag")"
+          push_output="$(docker push "$image_tag")"
+          echo "$push_output"
+          digest="$(sed -nE 's/^.*: digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p' <<<"$push_output" | tail -n1)"
+          if [[ -z "$digest" ]]; then
+            echo "::error::docker push printed no digest for ${image_tag}"
+            exit 1
+          fi
+
+          # A stable tag for humans; vps/coder/compose.yaml pins the digest.
+          docker tag "$image_tag" "${CODER_IMAGE_BASE}:fork-premium"
+          docker push "${CODER_IMAGE_BASE}:fork-premium"
+
+          {
+            echo "### Fork image"
+            echo ""
+            echo "- tag: \`${image_tag}\`"
+            echo "- digest: \`${CODER_IMAGE_BASE}@${digest}\`"
+            echo "- version: \`${version}\`"
+            echo "- commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
