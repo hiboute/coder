@@ -128,6 +128,13 @@ func New(ctx context.Context, options *Options) (_ *API, err error) {
 		options.Logger.Info(ctx, "database encryption enabled", slog.F("keys", keyDigests))
 	}
 
+	// The built-in fork license (enterprise/coderd/license/fork.go) is
+	// maintained by a system operation, and dbauthz's system-restricted
+	// subject may read licenses but not create or delete them. Keep the
+	// undecorated store for that maintenance; licenses carry no encrypted
+	// columns, so skipping dbcrypt is safe.
+	forkLicenseDB := options.Database
+
 	cryptDB, err := dbcrypt.New(ctx, options.Database, options.ExternalTokenEncryption...)
 	if err != nil {
 		cancelFunc()
@@ -861,7 +868,8 @@ func New(ctx context.Context, options *Options) (_ *API, err error) {
 
 	// Install the built-in Premium license this fork ships. Deployments
 	// that use their own license keys (such as tests) are unaffected.
-	err = license.EnsureForkLicense(ctx, api.Database, api.LicenseKeys)
+	// forkLicenseDB, not api.Database: see its declaration.
+	err = license.EnsureForkLicense(ctx, forkLicenseDB, api.LicenseKeys)
 	if err != nil {
 		return nil, xerrors.Errorf("ensure fork license: %w", err)
 	}
