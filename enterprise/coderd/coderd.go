@@ -859,6 +859,13 @@ func New(ctx context.Context, options *Options) (_ *API, err error) {
 		return nil, xerrors.Errorf("unable to register license metrics collector")
 	}
 
+	// Install the built-in Premium license this fork ships. Deployments
+	// that use their own license keys (such as tests) are unaffected.
+	err = license.EnsureForkLicense(ctx, api.Database, api.LicenseKeys)
+	if err != nil {
+		return nil, xerrors.Errorf("ensure fork license: %w", err)
+	}
+
 	err = api.updateEntitlements(ctx)
 	if err != nil {
 		return nil, xerrors.Errorf("update entitlements: %w", err)

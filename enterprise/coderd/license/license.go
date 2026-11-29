@@ -1222,7 +1222,10 @@ func validateClaims(tok *jwt.Token) (*Claims, error) {
 		}
 
 		yearsHardLimit := time.Now().Add(5 /* years */ * 365 * 24 * time.Hour)
-		if claims.LicenseExpires == nil || claims.LicenseExpires.After(yearsHardLimit) {
+		// The built-in fork license is perpetual, so it is exempt from the
+		// horizon that catches typo'd expiry dates.
+		if claims.LicenseExpires == nil ||
+			(!isForkLicenseToken(tok) && claims.LicenseExpires.After(yearsHardLimit)) {
 			return nil, ErrMissingLicenseExpires
 		}
 		if claims.ExpiresAt == nil {
@@ -1237,6 +1240,14 @@ func validateClaims(tok *jwt.Token) (*Claims, error) {
 		return claims, nil
 	}
 	return nil, xerrors.New("unable to parse Claims")
+}
+
+// isForkLicenseToken reports whether tok is signed with the built-in
+// perpetual license key, which validateClaims exempts from the five-year
+// expiry horizon.
+func isForkLicenseToken(tok *jwt.Token) bool {
+	keyID, ok := tok.Header[HeaderKeyID].(string)
+	return ok && keyID == ForkLicenseKeyID
 }
 
 // ParseClaimsIgnoreNbf validates a raw JWT, but ignores `nbf` claim. If otherwise valid, it returns
