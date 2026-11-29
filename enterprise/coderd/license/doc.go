@@ -29,4 +29,10 @@
 //                 on a deployment! Entitlements will enumerate all features that
 //                 are allowed to be used.
 //
+// Built-in license:
+// This fork ships a built-in Premium license (see fork.go). Deployments that
+// trust the fork license key install it on startup, so every Premium and AI
+// Premium feature is entitled without uploading a license. Deployments that
+// supply their own license keys, such as tests, are unaffected.
+//
 package license

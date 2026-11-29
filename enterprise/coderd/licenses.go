@@ -56,7 +56,11 @@ const (
 //go:embed keys/2022-08-12
 var key20220812 []byte
 
-var Keys = map[string]ed25519.PublicKey{"2022-08-12": ed25519.PublicKey(key20220812)}
+var Keys = map[string]ed25519.PublicKey{
+	"2022-08-12": ed25519.PublicKey(key20220812),
+	// Verifies the built-in Premium license this fork installs on startup.
+	license.ForkLicenseKeyID: license.ForkLicensePublicKey,
+}
 
 // postLicense adds a new Enterprise license to the cluster.  We allow multiple different licenses
 // in the cluster at one time for several reasons:
