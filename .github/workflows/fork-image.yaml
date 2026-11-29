@@ -51,12 +51,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # GITHUB_TOKEN cannot write this package: ghcr.io/hiboute/coder was
+      # created by a manual push long before the repository existed, so it is
+      # user-owned and not linked to this repo, and GitHub's "Manage Actions
+      # access" link has no REST API. GHCR_PAT is a classic PAT with
+      # write:packages (the same one the VPS pulls with).
       - name: GHCR login
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ch-robiche
+          password: ${{ secrets.GHCR_PAT }}
 
       # Only the toolchain the image build needs: Go, Node and pnpm (the site
       # is compiled into the binary). The full mise set would add minutes.
