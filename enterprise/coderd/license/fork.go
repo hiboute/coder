@@ -20,9 +20,10 @@ import (
 // fully licensed without uploading anything. The license is perpetual, which
 // is why validateClaims exempts it from the five-year expiry horizon.
 //
-// The license was generated with .tools/gen-fork-license.mjs. Its signing
-// seed is keLm5JuhxfXKlIDDZk+JIGtlhWjVcQ25FCvcX6W6We8= (base64, 32 bytes);
-// the matching public key is embedded from keys/fork-premium.
+// The license is regenerated from a fixed signing seed by
+// keys/generate.mjs, which prints the JWT and rewrites keys/fork-premium.
+// The seed is keLm5JuhxfXKlIDDZk+JIGtlhWjVcQ25FCvcX6W6We8= (base64, 32
+// bytes).
 
 // ForkLicenseKeyID is the key ID of the public key that verifies the
 // built-in license. Deployments whose license keys include this ID get the
